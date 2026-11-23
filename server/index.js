@@ -1617,6 +1617,92 @@ app.post('/api/radar-bilhetes/:id/confirmar', async (req, res) => {
   }
 })
 
+app.post('/api/radar-bilhetes/:id/ciente', async (req, res) => {
+  try {
+    const agente = typeof req.body?.agente === 'string' ? req.body.agente.trim() : ''
+    if (!agente) return res.status(400).json({ error: 'Agente obrigatório' })
+
+    let registro
+    let armazenamento = 'local'
+    if (supabasePush) {
+      const existente = await supabasePush
+        .from('radar_bilhetes')
+        .select('*')
+        .eq('id', req.params.id)
+        .maybeSingle()
+      if (existente.error) throw new Error(existente.error.message)
+      registro = existente.data
+      if (registro) armazenamento = 'supabase'
+    }
+    if (!registro) {
+      const existente = await query(
+        'SELECT * FROM radar_bilhetes WHERE id = $1',
+        [req.params.id],
+      )
+      registro = existente.rows[0]
+    }
+    if (!registro) return res.status(404).json({ error: 'Lembrete não encontrado' })
+    if (registro.tipo !== 'lembrete') {
+      return res.status(400).json({ error: 'Este registro não é um lembrete' })
+    }
+
+    const envolvidos = Array.isArray(registro.agentes_envolvidos) ? registro.agentes_envolvidos : []
+    if (!envolvidos.includes(agente)) {
+      return res.status(403).json({ error: 'Este agente não foi marcado no lembrete' })
+    }
+
+    const confirmadoEm = new Date().toISOString()
+    let registroAtualizado
+    if (armazenamento === 'supabase') {
+      const confirmacoesAtuais = Array.isArray(registro.confirmacoes_agentes)
+        ? registro.confirmacoes_agentes
+        : []
+      const confirmacoes = [
+        ...confirmacoesAtuais.filter((item) => item?.agente !== agente),
+        { agente, confirmado: true, confirmedAt: confirmadoEm },
+      ]
+      const atualizado = await supabasePush
+        .from('radar_bilhetes')
+        .update({ confirmacoes_agentes: confirmacoes })
+        .eq('id', req.params.id)
+        .select('*')
+        .single()
+      if (atualizado.error || !atualizado.data) {
+        throw new Error(atualizado.error?.message || 'Não foi possível salvar a confirmação')
+      }
+      registroAtualizado = atualizado.data
+    } else {
+      const atualizado = await query(
+        `UPDATE radar_bilhetes AS bilhete
+         SET confirmacoes_agentes = (
+           SELECT COALESCE(jsonb_agg(entrada.confirmacao), '[]'::jsonb)
+           FROM jsonb_array_elements(COALESCE(bilhete.confirmacoes_agentes, '[]'::jsonb))
+             AS entrada(confirmacao)
+           WHERE entrada.confirmacao->>'agente' IS DISTINCT FROM $1
+         ) || jsonb_build_array(jsonb_build_object(
+           'agente', $1::text,
+           'confirmado', true,
+           'confirmedAt', $2::text
+         ))
+         WHERE bilhete.id = $3
+           AND bilhete.tipo = 'lembrete'
+           AND $1 = ANY(bilhete.agentes_envolvidos)
+         RETURNING bilhete.*`,
+        [agente, confirmadoEm, req.params.id],
+      )
+      registroAtualizado = atualizado.rows[0]
+      if (!registroAtualizado) {
+        return res.status(404).json({ error: 'Lembrete não encontrado ou agente não marcado' })
+      }
+    }
+
+    broadcastParaTodos({ tipo: 'radar_bilhetes_atualizados' })
+    res.json(registroAtualizado)
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 app.post('/api/push/radar', async (req, res) => {
   try {
     const { agentes, texto, data, hora, prioridade, remetente, notificacaoId } = req.body || {}

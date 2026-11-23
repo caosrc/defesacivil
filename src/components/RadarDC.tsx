@@ -331,6 +331,19 @@ function lerConfirmacoes(valor: unknown): ConfirmacaoRadar[] {
     .filter(item => item && typeof item === 'object' && typeof item.agente === 'string')
     .map(item => ({ agente: String(item.agente), confirmado: item.confirmado === true, confirmedAt: typeof item.confirmedAt === 'string' ? item.confirmedAt : undefined }))
 }
+async function salvarCienciaLembreteNoServidor(id: string, agente: string): Promise<ConfirmacaoRadar[]> {
+  const res = await fetch(`/api/radar-bilhetes/${id}/ciente`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agente }),
+  })
+  if (!res.ok) {
+    const detalhe = await res.json().catch(() => null) as { error?: string } | null
+    throw new Error(detalhe?.error || 'Não foi possível marcar o lembrete como ciente.')
+  }
+  const salvo = await res.json() as Record<string, unknown>
+  return lerConfirmacoes(salvo.confirmacoes_agentes)
+}
 function disparar(nome: string, detail: unknown) {
   window.dispatchEvent(new CustomEvent(nome, { detail }))
 }
@@ -1861,6 +1874,8 @@ export default function RadarDC() {
       { agente, confirmado: true, confirmedAt: new Date().toISOString() },
     ]
     try {
+      let confirmacoesSalvas = confirmacoes
+      let servidorJaNotificou = !supabaseDisponivel
       if (supabaseDisponivel) {
         const result = await supabase
           .from('radar_bilhetes')
@@ -1868,22 +1883,19 @@ export default function RadarDC() {
           .eq('id', registro.id)
           .select()
           .single()
-        if (result.error) throw new Error(result.error.message)
-      } else {
-        const res = await fetch(`/api/radar-bilhetes/${registro.id}/ciente`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ agente }),
-        })
-        if (!res.ok) {
-          const detalhe = await res.json().catch(() => null) as { error?: string } | null
-          throw new Error(detalhe?.error || 'Não foi possível marcar o lembrete como ciente.')
+        if (result.error || !result.data) {
+          confirmacoesSalvas = await salvarCienciaLembreteNoServidor(registro.id, agente)
+          servidorJaNotificou = true
+        } else {
+          confirmacoesSalvas = lerConfirmacoes(result.data.confirmacoes_agentes)
         }
+      } else {
+        confirmacoesSalvas = await salvarCienciaLembreteNoServidor(registro.id, agente)
       }
       setRegistros(prev => prev.map(item => (
-        item.id === registro.id ? { ...item, confirmacoesAgentes: confirmacoes } : item
+        item.id === registro.id ? { ...item, confirmacoesAgentes: confirmacoesSalvas } : item
       )))
-      if (supabaseDisponivel) wsSend({ tipo: 'radar_bilhetes_atualizados' })
+      if (!servidorJaNotificou) wsSend({ tipo: 'radar_bilhetes_atualizados' })
     } catch (error) {
       setErroSalvamento(error instanceof Error ? error.message : 'Não foi possível marcar o lembrete como ciente.')
     } finally {
@@ -2185,6 +2197,7 @@ export default function RadarDC() {
               </div>
             ))}
           </div>
+          {erroSalvamento && !lembreteEditorAberto && <p className="radar-save-error" role="alert">{erroSalvamento}</p>}
           {lembreteEditorAberto && (
             <div className="radar-reminder-editor">
               <textarea
