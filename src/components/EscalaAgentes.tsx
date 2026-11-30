@@ -5,7 +5,7 @@ import { wsOn, wsSend } from '../wsClient'
 import { supabase, supabaseDisponivel } from '../supabaseClient'
 import { getSenhaAgente } from '../types'
 import type { Ocorrencia } from '../types'
-import { multiplicadorOcorrenciaBanco, tipoDiaOcorrencia } from '../horasUtils'
+import { calcularHorasOcorrenciaBanco, multiplicadorOcorrenciaBanco, tipoDiaOcorrencia } from '../horasUtils'
 import './EscalaAgentes.css'
 
 // ── Constantes ────────────────────────────────────────────────────
@@ -750,16 +750,18 @@ function computarHorasOcorrencias(
     if (!oc.agentes.includes(agente)) continue
 
     const tipoDia = tipoDiaOcorrencia(oc.data_ocorrencia, oc.hora_inicio ?? '', feriadosCustom)
-    // Sábado, domingo e feriado usam a duração total; dias úteis usam 17h–7h.
-    const horas = tipoDia === 'domingo_feriado' || tipoDia === 'sabado'
-      ? (oc.horas_total ?? oc.horas_sobreaviso ?? 0)
-      : (oc.horas_sobreaviso ?? 0)
+    // Recalcula pela data/horários para reaplicar a regra também a ocorrências antigas.
+    // Só usa os valores salvos como fallback quando não há horários registrados.
+    const horas = oc.hora_inicio && oc.hora_fim
+      ? calcularHorasOcorrenciaBanco(oc.data_ocorrencia, oc.hora_inicio, oc.hora_fim, feriadosCustom)
+      : tipoDia === 'domingo_feriado' || tipoDia === 'sabado'
+        ? (oc.horas_total ?? oc.horas_sobreaviso ?? 0)
+        : (oc.horas_sobreaviso ?? 0)
     if (horas <= 0) continue
 
     const data = oc.data_ocorrencia
     const multiplicador = multiplicadorOcorrenciaBanco(
       data,
-      oc.nivel_risco,
       percDomFer,
       percSobreaviso,
       percSabado,

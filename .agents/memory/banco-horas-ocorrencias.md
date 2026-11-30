@@ -8,7 +8,7 @@ description: Regras e implementação das horas extras automáticas geradas por 
 - **Dias úteis:** contam as horas da ocorrência entre 17h e 7h, mesmo que o agente não esteja escalado para sobreaviso; multiplicador padrão ×1,5.
 - **Sábado:** todas as horas contam, com multiplicador padrão ×1,5.
 - **Domingo e feriado** (fixo ou municipal): todas as horas contam, com multiplicador padrão ×2.
-- **Risco alto:** mantém a regra excepcional existente de ×2.
+- O nível de risco não altera o multiplicador; somente o dia e o horário da ocorrência determinam as horas e o fator.
 - Os percentuais equivalentes seguem configuráveis pelos gestores; os padrões são 50% para sobreaviso/sábado e 100% para domingo/feriado.
 
 **Why:** o usuário definiu esta regra para as ocorrências e pediu confirmação dos multiplicadores e horários incluídos.

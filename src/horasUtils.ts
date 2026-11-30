@@ -61,18 +61,16 @@ export function calcularHorasOcorrenciaBanco(
 }
 
 /**
- * Multiplicador de ocorrência: domingo/feriado e risco alto usam a regra de
- * domingo/feriado; sábado comum usa sua própria regra; dias úteis usam sobreaviso.
+ * Multiplicador da ocorrência definido somente pelo dia da semana/feriado.
  */
 export function multiplicadorOcorrenciaBanco(
   dataStr: string,
-  nivelRisco: string,
   percDomFer = 100,
   percSobreaviso = 50,
   percSabado = 50,
   feriadosCustom: string[] = [],
 ): number {
-  if (ehDomingoOuFeriado(dataStr, feriadosCustom) || nivelRisco === 'alto') return 1 + percDomFer / 100
+  if (ehDomingoOuFeriado(dataStr, feriadosCustom)) return 1 + percDomFer / 100
   if (ehSabadoComumUtils(dataStr, feriadosCustom)) return 1 + percSabado / 100
   return 1 + percSobreaviso / 100
 }
