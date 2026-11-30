@@ -3,24 +3,25 @@ name: Banco de horas — ocorrências automáticas
 description: Regras e implementação das horas extras automáticas geradas por ocorrências na Escala.
 ---
 
-## Regra vigente (Jun 2026)
+## Regra vigente (Nov 2026)
 
-- **Seg–Sáb, horário sobreaviso (17h–7h)**: ×1,5 hora extra
-- **Domingo ou feriado, qualquer horário**: ×1,5 hora extra sobre TODAS as horas (não só 17h–7h)
-- **Risco alto (nivel_risco='alto' = "ferido")**: ×2 hora extra
-- Label exibido: "×1,5 hora extra" (não mais "×1,5 sobreaviso (17h–7h)")
+- **Dias úteis:** contam as horas da ocorrência entre 17h e 7h, mesmo que o agente não esteja escalado para sobreaviso; multiplicador padrão ×1,5.
+- **Sábado:** todas as horas contam, com multiplicador padrão ×1,5.
+- **Domingo e feriado** (fixo ou municipal): todas as horas contam, com multiplicador padrão ×2.
+- **Risco alto:** mantém a regra excepcional existente de ×2.
+- Os percentuais equivalentes seguem configuráveis pelos gestores; os padrões são 50% para sobreaviso/sábado e 100% para domingo/feriado.
 
-**Why:** solicitação do Moisés — agentes que atenderam ocorrências fora do horário normal acumulam banco multiplicado automaticamente sem lançamento manual.
+**Why:** o usuário definiu esta regra para as ocorrências e pediu confirmação dos multiplicadores e horários incluídos.
 
 ## Onde fica cada peça
 
 - `src/horasUtils.ts` → `calcularHorasOcorrenciaBanco()`: retorna as **horas qualificadas brutas** (sem multiplicador)
   - Domingo/feriado: `calcularHorasTotal` (todas as horas)
-  - Outros dias: `calcularHorasSobreaviso` (apenas 17h–7h)
+  - Sábado/domingo/feriado: duração total; dias úteis: horas qualificadas 17h–7h
 - `src/components/EscalaAgentes.tsx` → `computarHorasOcorrencias()`: aplica o multiplicador
-  - `ehFeriadoOuDomingo` → usa `horas_total` como base (todas as horas)
+  - Sábado, domingo ou feriado → duração total; dia útil → horas qualificadas
   - `nivel_risco === 'alto'` → multiplicador = `1 + percDomFer/100` (padrão ×2)
-  - Demais → multiplicador = `1 + percSobreaviso/100` (padrão ×1,5)
+  - Sábado usa `percSabado`; dia útil usa `percSobreaviso` (padrão ×1,5)
 - `src/components/NovaOcorrencia.tsx` e `DetalheOcorrencia.tsx`: salvam `horas_sobreaviso` = horas brutas **sem** multiplicador
 
 ## Gotchas

@@ -5,6 +5,7 @@ import { wsOn, wsSend } from '../wsClient'
 import { supabase, supabaseDisponivel } from '../supabaseClient'
 import { getSenhaAgente } from '../types'
 import type { Ocorrencia } from '../types'
+import { multiplicadorOcorrenciaBanco, tipoDiaOcorrencia } from '../horasUtils'
 import './EscalaAgentes.css'
 
 // ── Constantes ────────────────────────────────────────────────────
@@ -741,26 +742,29 @@ function computarHorasOcorrencias(
   feriadosCustom: string[],
   percDomFer: number,
   percSobreaviso: number,
-  _percSabado: number,
+  percSabado: number,
 ): { total: number; itens: HoraOcorrenciaItem[] } {
   const itens: HoraOcorrenciaItem[] = []
   for (const oc of ocorrencias) {
     if (!oc.data_ocorrencia) continue
     if (!oc.agentes.includes(agente)) continue
 
-    const ehDomFer = ehFeriadoOuDomingo(oc.data_ocorrencia, feriadosCustom)
-    // Domingo/feriado: todas as horas contam; seg–sáb: somente sobreaviso (17h–7h)
-    const horas = ehDomFer
+    const tipoDia = tipoDiaOcorrencia(oc.data_ocorrencia, oc.hora_inicio ?? '', feriadosCustom)
+    // Sábado, domingo e feriado usam a duração total; dias úteis usam 17h–7h.
+    const horas = tipoDia === 'domingo_feriado' || tipoDia === 'sabado'
       ? (oc.horas_total ?? oc.horas_sobreaviso ?? 0)
       : (oc.horas_sobreaviso ?? 0)
     if (horas <= 0) continue
 
     const data = oc.data_ocorrencia
-    // Domingo/feriado OU ferido (risco alto) → ×2 (percDomFer); demais → ×1,5 (percSobreaviso)
-    const ehFerido = oc.nivel_risco === 'alto'
-    const multiplicador = (ehDomFer || ehFerido)
-      ? 1 + percDomFer / 100
-      : 1 + percSobreaviso / 100
+    const multiplicador = multiplicadorOcorrenciaBanco(
+      data,
+      oc.nivel_risco,
+      percDomFer,
+      percSobreaviso,
+      percSabado,
+      feriadosCustom,
+    )
 
     itens.push({
       ocorrenciaId: oc.id,

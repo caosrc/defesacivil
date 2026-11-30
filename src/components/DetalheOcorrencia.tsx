@@ -298,7 +298,7 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
     try {
       const horasTotalBruto = (eHoraInicio && eHoraFim) ? calcularHorasTotal(eHoraInicio, eHoraFim) : null
       const horasTotal = horasTotalBruto  // horas brutas, sem multiplicador
-      // Horas que entram no banco: dom/feriado = todas as horas; seg–sáb = sobreaviso 17h–7h (sem mult)
+      // Banco: sábado/domingo/feriado = todas as horas; dias úteis = 17h–7h, sem multiplicador.
       const horasBanco = (eHoraInicio && eHoraFim && eDataOcorrencia)
         ? calcularHorasOcorrenciaBanco(eDataOcorrencia, eHoraInicio, eHoraFim, feriadosCustom)
         : null
@@ -532,6 +532,9 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
   }
 
   const totalFotos = o.fotos?.length ?? 0
+  const horasBancoAtual = o.data_ocorrencia && o.hora_inicio && o.hora_fim
+    ? calcularHorasOcorrenciaBanco(o.data_ocorrencia, o.hora_inicio, o.hora_fim, feriadosCustom)
+    : Number(o.horas_sobreaviso ?? 0)
 
   return (
     <>
@@ -603,12 +606,12 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
                           <span style={{ marginLeft: '0.6rem', color: '#6b7280' }}>({formatarHoras(Number(o.horas_total))} de ocorrência)</span>
                         )}
                       </div>
-                      {o.horas_total != null && o.horas_total > 0 && Number(o.horas_sobreaviso) > 0 && (
+                      {o.horas_total != null && o.horas_total > 0 && horasBancoAtual > 0 && (
                         <div className="info-valor" style={{ color: '#1d4ed8', fontWeight: 700, marginTop: '0.15rem' }}>
                           ⏱ {formatarHoras(Number(o.horas_total))} de ocorrência — lançado no banco de horas
                         </div>
                       )}
-                      {o.horas_sobreaviso === 0 && o.horas_total != null && o.horas_total > 0 && (
+                      {horasBancoAtual === 0 && o.horas_total != null && o.horas_total > 0 && (
                         <div className="info-valor" style={{ color: '#9ca3af', marginTop: '0.15rem' }}>
                           ☀️ Horário comercial — sem horas de sobreaviso
                         </div>
@@ -928,7 +931,7 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
                           ? <span className="horario-sobreaviso">🌙 Hora extra — {formatarHoras(bancoBruto)} no banco</span>
                           : <span className="horario-sem-sobreaviso">☀️ Sem horas no banco (horário comercial, seg–sex)</span>
                         }
-                        {bancoBruto > 0 && <div className="geo-dica" style={{marginTop:'0.3rem'}}>Dom/feriado: ×2 · Seg–Sáb 17h–7h: ×1,5 · Risco alto: ×2</div>}
+                        {bancoBruto > 0 && <div className="geo-dica" style={{marginTop:'0.3rem'}}>Dias úteis, 17h–7h: ×1,5 · Sábado: todas as horas ×1,5 · Domingo/feriado: todas as horas ×2 · Risco alto: ×2</div>}
                       </div>
                     )
                   })()}

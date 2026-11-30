@@ -43,8 +43,8 @@ function ehSabadoComumUtils(chave: string, feriadosCustom: string[] = []): boole
  * Calcula as horas que devem entrar no banco de horas de uma ocorrência.
  *
  * Regra:
- * - Domingo ou feriado: TODAS as horas da ocorrência contam (×1,5 aplicado na Escala).
- * - Demais dias (seg–sáb): somente as horas dentro do sobreaviso (17h–7h) contam.
+ * - Domingo, feriado ou sábado: todas as horas da ocorrência contam.
+ * - Dias úteis: contam somente as horas entre 17h e 7h, mesmo sem escala de sobreaviso.
  * Nenhum multiplicador é aplicado aqui — apenas a quantidade de horas qualificadas.
  */
 export function calcularHorasOcorrenciaBanco(
@@ -54,10 +54,27 @@ export function calcularHorasOcorrenciaBanco(
   feriadosCustom: string[] = [],
 ): number {
   if (!dataStr || !horaInicio || !horaFim) return 0
-  if (ehDomingoOuFeriado(dataStr, feriadosCustom)) {
+  if (ehDomingoOuFeriado(dataStr, feriadosCustom) || ehSabadoComumUtils(dataStr, feriadosCustom)) {
     return calcularHorasTotal(horaInicio, horaFim)
   }
   return calcularHorasSobreaviso(dataStr, horaInicio, horaFim, feriadosCustom)
+}
+
+/**
+ * Multiplicador de ocorrência: domingo/feriado e risco alto usam a regra de
+ * domingo/feriado; sábado comum usa sua própria regra; dias úteis usam sobreaviso.
+ */
+export function multiplicadorOcorrenciaBanco(
+  dataStr: string,
+  nivelRisco: string,
+  percDomFer = 100,
+  percSobreaviso = 50,
+  percSabado = 50,
+  feriadosCustom: string[] = [],
+): number {
+  if (ehDomingoOuFeriado(dataStr, feriadosCustom) || nivelRisco === 'alto') return 1 + percDomFer / 100
+  if (ehSabadoComumUtils(dataStr, feriadosCustom)) return 1 + percSabado / 100
+  return 1 + percSobreaviso / 100
 }
 
 /**
