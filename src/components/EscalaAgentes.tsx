@@ -3303,8 +3303,8 @@ export default function EscalaAgentes({ ocorrencias = [] }: EscalaAgentesProps) 
   const hoje = hojeComOffset(offsetDias)
   const agenteLogado = getAgenteLogado()
   const isMoises = agenteLogado === 'Moisés'
-  // Gestores: mesmo acesso que Moisés para editar/visualizar toda a escala
-  const isGestor = isMoises || agenteLogado === 'Talita' || agenteLogado === 'Cristiane'
+  // Gestores: acesso completo para editar/visualizar toda a escala e seus controles.
+  const isGestor = isMoises || agenteLogado === 'Talita' || agenteLogado === 'Cristiane' || agenteLogado === 'Arthur'
   const isSobreaviso = AGENTES_SOBREAVISO.some(a => a.nome === agenteLogado)
   const isHorasExtras = AGENTES_SEM_SOBREAVISO.has(agenteLogado)
 
