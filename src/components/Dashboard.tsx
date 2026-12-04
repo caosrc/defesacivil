@@ -155,7 +155,6 @@ export default function Dashboard({ ocorrencias }: Props) {
     }
     const bairros = [...bairroMap.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
       .map(([label, valor]) => ({ label, valor }))
 
     const natMap = new Map<string, number>()
@@ -164,7 +163,6 @@ export default function Dashboard({ ocorrencias }: Props) {
     }
     const naturezas = [...natMap.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 8)
       .map(([label, valor]) => ({
         label,
         valor,
