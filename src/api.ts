@@ -129,48 +129,47 @@ export async function listarOcorrencias(): Promise<Ocorrencia[]> {
   // Supabase direto quando disponível (Netlify)
   if (supabaseDisponivel) {
     try {
-      const { data, error } = await supabase
-        .from('ocorrencias')
-        .select(CAMPOS_LISTA_OCORRENCIA)
-        .order('created_at', { ascending: false })
-        .limit(500)
-      if (error) {
-        // Colunas ainda não adicionadas ao Supabase — tenta query base sem hora_*
-        if (isColumnMissingError(error)) {
-          console.warn('[api] Supabase sem colunas hora_* — usando query base. Execute o SQL de migração no Supabase.')
-          const { data: data2, error: error2 } = await supabase
+      const tamanhoPagina = 500
+      const camposDisponiveis = [
+        CAMPOS_LISTA_OCORRENCIA,
+        CAMPOS_LISTA_OCORRENCIA_BASE,
+        CAMPOS_LISTA_OCORRENCIA_BASE.replace(',telefone', ''),
+      ]
+
+      for (const campos of camposDisponiveis) {
+        const ocorrencias: Ocorrencia[] = []
+        let offset = 0
+        let erroConsulta: unknown = null
+
+        while (true) {
+          const { data, error } = await supabase
             .from('ocorrencias')
-            .select(CAMPOS_LISTA_OCORRENCIA_BASE)
+            .select(campos)
             .order('created_at', { ascending: false })
-            .limit(500)
-          if (error2 && isColumnMissingError(error2)) {
-            // Mantém a listagem acessível antes da migração da coluna telefone.
-            const camposLegados = CAMPOS_LISTA_OCORRENCIA_BASE.replace(',telefone', '')
-            const { data: data3, error: error3 } = await supabase
-              .from('ocorrencias')
-              .select(camposLegados)
-              .order('created_at', { ascending: false })
-              .limit(500)
-            if (error3) throw new Error(error3.message)
-            return (data3 || []) as unknown as Ocorrencia[]
+            .order('id', { ascending: false })
+            .range(offset, offset + tamanhoPagina - 1)
+
+          if (error) {
+            erroConsulta = error
+            break
           }
-          if (error2) throw new Error(error2.message)
-          return (data2 || []) as Ocorrencia[]
+
+          const pagina = (data || []) as unknown as Ocorrencia[]
+          ocorrencias.push(...pagina)
+          if (pagina.length < tamanhoPagina) return ocorrencias
+          offset += tamanhoPagina
         }
-        throw new Error(error.message)
+
+        if (!isColumnMissingError(erroConsulta)) {
+          const mensagem = (erroConsulta as { message?: string } | null)?.message
+          throw new Error(mensagem || 'Não foi possível carregar todas as ocorrências do Supabase')
+        }
+
+        console.warn('[api] Supabase sem algumas colunas da listagem — tentando campos compatíveis.')
       }
-      return (data || []) as Ocorrencia[]
+
+      throw new Error('Não foi possível carregar ocorrências com os campos disponíveis no Supabase')
     } catch (e) {
-      if (isColumnMissingError(e)) {
-        try {
-          const { data: data2, error: error2 } = await supabase
-            .from('ocorrencias')
-            .select(CAMPOS_LISTA_OCORRENCIA_BASE)
-            .order('created_at', { ascending: false })
-            .limit(500)
-          if (!error2) return (data2 || []) as Ocorrencia[]
-        } catch { /* segue para Express */ }
-      }
       console.warn('[api] listarOcorrencias Supabase falhou:', e)
     }
   }
