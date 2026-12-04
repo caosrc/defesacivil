@@ -1256,6 +1256,32 @@ app.post('/api/ocorrencias', async (req, res) => {
   }
 })
 
+app.patch('/api/ocorrencias/:id/resolver', async (req, res) => {
+  const id = parseInt(req.params.id, 10)
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'ID inválido' })
+  if (req.body?.agente !== 'Arthur' && req.body?.agente !== 'Sócrates') {
+    return res.status(403).json({ error: 'Somente Arthur e Sócrates podem resolver ocorrências.' })
+  }
+
+  try {
+    const result = await query(
+      `UPDATE ocorrencias
+       SET status_oc = 'resolvido'
+       WHERE id = $1 AND status_oc = 'ativo'
+       RETURNING *`,
+      [id]
+    )
+    if (!result.rows[0]) {
+      return res.status(409).json({ error: 'Esta ocorrência não está mais ativa ou não foi encontrada.' })
+    }
+    broadcastOcorrenciasAtualizadas()
+    return res.json(result.rows[0])
+  } catch (err) {
+    console.error(`PATCH /api/ocorrencias/${id}/resolver error:`, err)
+    return res.status(500).json({ error: err.message })
+  }
+})
+
 app.get('/api/ocorrencias/:id', async (req, res) => {
   try {
     const result = await query('SELECT * FROM ocorrencias WHERE id = $1', [req.params.id])

@@ -4,7 +4,7 @@ import './App.css'
 import Login, { estaLogado, agenteEscolhido, getAgenteLogado } from './components/Login'
 import type { Ocorrencia, NivelRisco } from './types'
 import { NATUREZA_ICONE } from './types'
-import { listarOcorrencias, criarOcorrencia, enviarOcorrenciaServidor, ApiError } from './api'
+import { listarOcorrencias, criarOcorrencia, enviarOcorrenciaServidor, resolverOcorrencia, ApiError } from './api'
 import { wsOn, wsAnunciarOnline } from './wsClient'
 import { supabase, supabaseDisponivel } from './supabaseClient'
 import { EVT_ROTA_RESGATE } from './sos'
@@ -392,6 +392,7 @@ export default function App() {
   const [pendingCount, setPendingCount] = useState(0)
   const [sincronizando, setSincronizando] = useState(false)
   const [sincronizandoIds, setSincronizandoIds] = useState<Set<number>>(new Set())
+  const [resolvendoIds, setResolvendoIds] = useState<Set<number>>(new Set())
   const [toastMsg, setToastMsg] = useState('')
   const [excelProgresso, setExcelProgresso] = useState<string | null>(null)
   const [statusNotif, setStatusNotif] = useState<'ativo'|'concedido'|'negado'|'sem-suporte'|'desconhecido'|null>(null)
@@ -744,6 +745,37 @@ export default function App() {
     ativos: ocorrencias.filter((o) => o.status_oc === 'ativo').length,
   }), [ocorrencias])
 
+  const podeResolverOcorrencias = ['Arthur', 'Sócrates'].includes(getAgenteLogado())
+
+  async function marcarComoResolvida(ocorrencia: Ocorrencia) {
+    if (!podeResolverOcorrencias || ocorrencia.status_oc !== 'ativo') return
+    if (!isOnline) {
+      showToast('Conecte-se à internet para resolver esta ocorrência.')
+      return
+    }
+
+    setResolvendoIds(prev => new Set(prev).add(ocorrencia.id))
+    try {
+      await resolverOcorrencia(ocorrencia.id, getAgenteLogado())
+      setOcorrencias(prev => prev.map(item =>
+        item.id === ocorrencia.id ? { ...item, status_oc: 'resolvido' } : item
+      ))
+      setSelecionada(prev =>
+        prev?.id === ocorrencia.id ? { ...prev, status_oc: 'resolvido' } : prev
+      )
+      showToast('Ocorrência marcada como resolvida.')
+    } catch (error) {
+      const mensagem = error instanceof Error ? error.message : 'Tente novamente.'
+      showToast(`Não foi possível resolver: ${mensagem}`, 7000)
+    } finally {
+      setResolvendoIds(prev => {
+        const atualizados = new Set(prev)
+        atualizados.delete(ocorrencia.id)
+        return atualizados
+      })
+    }
+  }
+
   if (!logado) {
     return <Login onLogin={() => setLogado(true)} apenasAgente={estaLogado() && !agenteEscolhido()} />
   }
@@ -984,32 +1016,44 @@ export default function App() {
               <div className="lista">
                 {ocorrenciasFiltradas.map((o) => (
                   <div key={o.id} className="oc-card-wrapper">
-                    <button className={`oc-card ${o._offline ? 'oc-card-offline' : ''}`} onClick={() => setSelecionada(o)}>
-                      <div className="oc-card-esq">
-                        <span className="oc-emoji">{NATUREZA_ICONE[o.natureza] ?? '📋'}</span>
-                      </div>
-                      <div className="oc-card-corpo">
-                        <div className="oc-card-top">
-                          <span className="oc-natureza">{o.natureza}</span>
-                          {o._offline && <span className="oc-offline-tag">📵 Salvo offline</span>}
-                          <span className="oc-seta">›</span>
+                    <div className="oc-card-linha">
+                      <button className={`oc-card ${o._offline ? 'oc-card-offline' : ''}`} onClick={() => setSelecionada(o)}>
+                        <div className="oc-card-esq">
+                          <span className="oc-emoji">{NATUREZA_ICONE[o.natureza] ?? '📋'}</span>
                         </div>
-                        <div className="oc-card-badges">
-                          <NivelBadge nivel={o.nivel_risco} />
-                          <span className={`status-badge status-${o.status_oc}`}>
-                            {o.status_oc === 'ativo' ? '🔴 Ativo' : '✅ Resolvido'}
-                          </span>
+                        <div className="oc-card-corpo">
+                          <div className="oc-card-top">
+                            <span className="oc-natureza">{o.natureza}</span>
+                            {o._offline && <span className="oc-offline-tag">📵 Salvo offline</span>}
+                            <span className="oc-seta">›</span>
+                          </div>
+                          <div className="oc-card-badges">
+                            <NivelBadge nivel={o.nivel_risco} />
+                            <span className={`status-badge status-${o.status_oc}`}>
+                              {o.status_oc === 'ativo' ? '🔴 Ativo' : '✅ Resolvido'}
+                            </span>
+                          </div>
+                          <div className="oc-card-meta">
+                            <span>{o.tipo}</span>
+                            {o.endereco && <span>📍 {o.endereco}</span>}
+                            <span>🕐 {new Date(o.created_at).toLocaleDateString('pt-BR')}</span>
+                            {Array.isArray(o.agentes) && o.agentes.length > 0 && (
+                              <span>👤 {o.agentes.join(', ')}</span>
+                            )}
+                          </div>
                         </div>
-                        <div className="oc-card-meta">
-                          <span>{o.tipo}</span>
-                          {o.endereco && <span>📍 {o.endereco}</span>}
-                          <span>🕐 {new Date(o.created_at).toLocaleDateString('pt-BR')}</span>
-                          {Array.isArray(o.agentes) && o.agentes.length > 0 && (
-                            <span>👤 {o.agentes.join(', ')}</span>
-                          )}
-                        </div>
-                      </div>
-                    </button>
+                      </button>
+                      {podeResolverOcorrencias && o.status_oc === 'ativo' && (
+                        <button
+                          className="btn-resolver-ocorrencia"
+                          onClick={() => marcarComoResolvida(o)}
+                          disabled={!isOnline || resolvendoIds.has(o.id) || o._offline}
+                          title={o._offline ? 'Sincronize a ocorrência antes de resolvê-la' : 'Marcar como resolvida'}
+                        >
+                          {resolvendoIds.has(o.id) ? '⏳ Salvando' : '✅ Resolver'}
+                        </button>
+                      )}
+                    </div>
                     {o._offline && o._localId != null && isOnline && (
                       <button
                         className={`btn-sincronizar-item ${sincronizandoIds.has(o._localId) ? 'sincronizando' : ''}`}

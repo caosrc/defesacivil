@@ -162,7 +162,6 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
   const [eNatureza, setENatureza] = useState(o.natureza)
   const [eSubnatureza, setESubnatureza] = useState(o.subnatureza ?? '')
   const [eNivel, setENivel] = useState<NivelRisco>(o.nivel_risco)
-  const [eStatus, setEStatus] = useState<StatusOc>(o.status_oc)
   const [eDataOcorrencia, setEDataOcorrencia] = useState(o.data_ocorrencia ?? '')
   const [eHoraInicio, setEHoraInicio] = useState(o.hora_inicio ?? '')
   const [eHoraFim, setEHoraFim] = useState(o.hora_fim ?? '')
@@ -199,7 +198,6 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
     setENatureza(o.natureza)
     setESubnatureza(o.subnatureza ?? '')
     setENivel(o.nivel_risco)
-    setEStatus(o.status_oc)
     setEDataOcorrencia(o.data_ocorrencia ?? '')
     setEHoraInicio(o.hora_inicio ?? '')
     setEHoraFim(o.hora_fim ?? '')
@@ -309,7 +307,7 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
         created_at: eCreatedAt ? new Date(eCreatedAt).toISOString() : o.created_at,
         subnatureza: precisaSubnatureza ? eSubnatureza || null : null,
         nivel_risco: eNivel,
-        status_oc: eStatus,
+        status_oc: o.status_oc,
         data_ocorrencia: eDataOcorrencia || null,
         hora_inicio: eHoraInicio || null,
         hora_fim: eHoraFim || null,
@@ -867,18 +865,6 @@ export default function DetalheOcorrencia({ ocorrencia: oc, onFechar, onDeletado
                     {(['baixo', 'medio', 'alto'] as NivelRisco[]).map((n) => (
                       <button key={n} className={`toggle-btn toggle-${n} ${eNivel === n ? 'ativo' : ''}`} onClick={() => setENivel(n)}>
                         {n === 'baixo' ? 'Baixo' : n === 'medio' ? 'Médio' : 'Alto'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Status */}
-                <div className="campo campo-edit">
-                  <label className="campo-label">Status</label>
-                  <div className="toggle-group">
-                    {(['ativo', 'resolvido'] as StatusOc[]).map((s) => (
-                      <button key={s} className={`toggle-btn toggle-status-${s} ${eStatus === s ? 'ativo' : ''}`} onClick={() => setEStatus(s)}>
-                        {s === 'ativo' ? 'Ativo' : 'Resolvido'}
                       </button>
                     ))}
                   </div>

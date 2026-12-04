@@ -368,6 +368,40 @@ export async function atualizarOcorrencia(
   throw new Error('Servidor indisponível')
 }
 
+export async function resolverOcorrencia(id: number, agente: string): Promise<void> {
+  if (agente !== 'Arthur' && agente !== 'Sócrates') {
+    throw new Error('Somente Arthur e Sócrates podem resolver ocorrências.')
+  }
+
+  if (supabaseDisponivel) {
+    const { data, error } = await supabase
+      .from('ocorrencias')
+      .update({ status_oc: 'resolvido' })
+      .eq('id', id)
+      .eq('status_oc', 'ativo')
+      .select('id')
+      .maybeSingle()
+
+    if (error) throw new Error(mensagemErroSupabase(error))
+    if (!data) throw new Error('Esta ocorrência não está mais ativa ou não foi encontrada.')
+    wsSend({ tipo: 'ocorrencias_atualizadas' })
+    return
+  }
+
+  const res = await fetch(`/api/ocorrencias/${id}/resolver`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ agente }),
+  })
+  if (!respostaExpressValida(res)) {
+    throw new Error('O servidor não está disponível para atualizar a ocorrência.')
+  }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }))
+    throw new Error(err.error || res.statusText)
+  }
+}
+
 // Busca fotos e vistorias em lote para exportação (evita N chamadas individuais)
 // Usa sempre o endpoint servidor como primeira opção (sem CORS, suporta Supabase Storage)
 export async function buscarFotosOcorrencias(
